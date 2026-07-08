@@ -1,57 +1,73 @@
-import { Command } from './Command';
-
-interface CommandElements
-{
-    flags: any;
-    args: string[];
-}
-
-export function parseTokens(input: string): string[]
-{
+/**
+ * Tokenize a raw command line into discrete tokens, honoring single
+ * and double quotes as well as backslash escapes. Quotes are stripped
+ * and escaped characters are kept. This allows command arguments to
+ * contain whitespace and special characters.
+ *
+ *   tokenize(`say "hello world" --color red`)
+ *     => ['say', 'hello world', '--color', 'red']
+ */
+export function tokenize(input: string): string[] {
     const tokens: string[] = [];
+    let current = '';
+    let hasContent = false;
+    let quote: '"' | "'" | null = null;
 
-    const regex = /([^\s"']+)|"([^"]*)"|'([^']*)'/g;
-    let match;
+    const flush = () => {
+        if (hasContent) tokens.push(current);
+        current = '';
+        hasContent = false;
+    };
 
-    do
-    {
-        match = regex.exec(input);
-        if (match) tokens.push(match[3] || match[2] || match[1]);
-    }
-    while (match);
+    for (let i = 0; i < input.length; i++) {
+        const ch = input[i];
 
-    return tokens;
-}
-
-export function extractElements(tokens: string[], command: Command): CommandElements
-{
-    const flags = {};
-    const args: string[] = [];
-
-    for (let i = 1; i < tokens.length; i++)
-    {
-        if (tokens[i].startsWith('--'))
-        {
-            const flagName = tokens[i].substring(2);
-            const flagDef = command.flags.find(f => f.name === flagName);
-            if (!flagDef) throw new Error(`Unknown flag '${flagName}'!`)
-
-            const argCount = flagDef.argCount;
-            if (i + argCount >= tokens.length) throw new Error(`${flagName} expects ${argCount} arguments. ${i + argCount - tokens.length + 1} provided.`)
-
-            const flag: string[] = [];
-            for (let j = i + 1; j <= i + argCount; j++)
-                flag.push(tokens[j]);
-
-            // @ts-ignore
-            flags[flagName] = flag;
-
-            i += argCount;
+        if (quote) {
+            if (ch === '\\' && quote === '"' && i + 1 < input.length) {
+                // Only double quotes support escaping, like a shell.
+                current += input[++i];
+                hasContent = true;
+            } else if (ch === quote) {
+                quote = null;
+            } else {
+                current += ch;
+                hasContent = true;
+            }
             continue;
         }
 
-        args.push(tokens[i]);
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            hasContent = true; // opening quote counts as content
+            continue;
+        }
+
+        if (/\s/.test(ch)) {
+            if (hasContent) flush();
+            continue;
+        }
+
+        current += ch;
+        hasContent = true;
     }
 
-    return { flags, args };
+    if (quote) {
+        // Unterminated quote: keep whatever we have as a literal token.
+        hasContent = true;
+    }
+
+    flush();
+    return tokens;
+}
+
+/**
+ * Split a command line around the first whitespace boundary, returning
+ * the leading word (command / subcommand) and the rest. Useful for
+ * lightweight command dispatch without full tokenization.
+ */
+export function splitFirst(input: string): [string, string] {
+    const trimmed = input.trimStart();
+    const m = trimmed.match(/^(\S+)\s*([\s\S]*)$/);
+    if (!m) return [trimmed, ''];
+    return [m[1], m[2]];
 }

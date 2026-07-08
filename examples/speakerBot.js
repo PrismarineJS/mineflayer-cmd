@@ -19,29 +19,26 @@ const cmd = require('mineflayer-cmd').plugin
 cmd.allowConsoleInput = true // Optional config argument
 bot.loadPlugin(cmd)
 
-// Register your custom command handlers, if desired (plugins can load them too)
-function sayCommand (sender, flags, args) {
-  return new Promise((resolve, reject) => {
-    let message = ''
-
-    if (flags.showsender) message += sender + ': '
-    if (flags.color) message += '&' + flags.color[0]
-
-    message += args.join(' ')
-    bot.chat(message)
-    resolve()
-  })
-}
-
 bot.once('cmd_ready', () => {
-  bot.cmd.registerCommand('say', sayCommand, // Create a new command called 'say' and set the executor function
-    'make me say something', // help text
-    'say <message>') // usage text
+  // Register your custom command handlers, if desired (plugins can load them too)
+  bot.cmd.registerCommand({
+    name: 'say',
+    usage: 'say <message...>',
+    help: 'make me say something',
+    minArgs: 1,
+    handler: (ctx) => {
+      let message = ctx.args.join(' ')
 
-  // Add a flag called 'color' that expects 1 input
+      if (ctx.flags.showsender) message = `${ctx.sender}: ${message}`
+      if (ctx.flags.color) message = '&' + ctx.flags.color[0] + message
+
+      bot.chat(message)
+    }
+  })
+    // Add a flag called 'color' that expects 1 input
     .addFlag('color', 1, ['color code'], 'Changes the chat color')
 
-  // Add a flag called 'showsender' that expects 0 inputs
+    // Add a flag called 'showsender' that expects 0 inputs
     .addFlag('showsender', 0, [], 'If present, displays the sender who sent this message')
 })
 
